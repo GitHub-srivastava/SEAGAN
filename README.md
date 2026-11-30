@@ -1,179 +1,116 @@
-# SEAGAN Examples With Training And Testing Data
+# SEAGAN: Domain-Specific and Edge-Aware Graph Attention Network for Identifying Biochemical Limitation States in Photosynthetic A–Ci Curves
 
-This repository is a friendly companion to the `seagan` PyPI package. It keeps
-the real Excel data used for training and testing, plus small Python examples
-that show how to use SEAGAN without rebuilding the notebook from scratch.
+This repository contains the trained learned models compared in the SEAGAN study, the 4,000 synthetic test curves of the study, and one notebook per model that loads its trained runs and tests them on these curves. Each model labels every point of a C3 A–Ci curve with its limitation state: Rubisco (Ac), RuBP regeneration (Aj), or triose phosphate utilization (Ap).
 
-SEAGAN is an edge-aware Graph Attention Network for node classification on A-Ci
-curve graphs. Each curve is treated as a graph so the model can learn from the
-shape of the A-Ci response, the relationship between nearby curve points, and
-process-aware features derived from photosynthesis equations.
+All code runs from this folder. Nothing has to be installed apart from the Python packages in `requirements.txt`.
 
 ## Problem description
 
-An A-Ci curve measures how net photosynthesis, `Anet`, changes as intercellular
-CO2 concentration, `Ci`, changes. In C3 photosynthesis, different parts of the
-curve are controlled by different biochemical limits:
+An A–Ci curve measures how the net CO2 assimilation rate, `Anet`, changes with the intercellular CO2 concentration, `Ci`. In C3 photosynthesis, different parts of the curve are limited by different biochemical processes:
 
 <img src="ACi_C3.png" alt="C3 A-Ci limitation regions" width="520">
 
-- At low `Ci`, photosynthesis is usually **Rubisco limited**.
-- In the middle region, the curve is often **RuBP regeneration limited**.
-- At high `Ci`, the response can become **TPU limited**, where photosynthesis
-  starts to flatten.
+- At low `Ci`, photosynthesis is usually limited by **Rubisco** (Ac).
+- In the middle region, it is often limited by **RuBP regeneration** (Aj).
+- At high `Ci`, it can become limited by **triose phosphate utilization** (Ap), and the curve flattens.
 
-The black dots in the figure represent measured A-Ci points. The colored curves
-show the candidate biochemical rates: `Ac`, `Aj`, and `Ap`. The red dashed lines
-mark the transition regions where the active limitation changes.
+The black dots are measured points. The colored curves are the rates `Ac`, `Aj` and `Ap` of the FvCB model, and the red dashed lines mark where the limiting process changes.
 
-The difficult part is that real measured points do not come with labels saying
-"this point is Rubisco limited" or "this point is TPU limited." Near the
-transition boundaries, even small noise in the curve can make the active
-limitation hard to identify by eye or with simple rules.
+Measured points do not come with labels. Near the transitions, small measurement noise can make the limiting process hard to identify by eye or with simple rules. SEAGAN predicts the limitation state of every point. It treats each curve as a graph: each point is a node with `Ci` and `Anet` as features, each point is linked to its nearest neighbors, and each link carries two FvCB-consistency residuals that say how well the two points agree with being limited by the same process.
 
-That is the classification problem SEAGAN solves: for every point on an A-Ci
-curve, predict which biochemical process is limiting photosynthesis.
+![Architectures of the four GAT-based models: (a) GAT, (b) GAT-U-Net, (c) GAT + gate, (d) SEAGAN](SEAGAN_architecture.png)
 
-Instead of treating points independently, SEAGAN treats the whole A-Ci curve as
-a graph. Each measured point becomes a node, nearby points become graph edges,
-and the model uses both curve shape and process-aware edge information to make
-point-level limitation-state predictions.
+## Contents
 
-![SEAGAN GAT architecture](GAT_architecture.png)
+| Folder | Contents |
+|---|---|
+| `data/` | `test_curves.csv`: the 4,000 synthetic test curves (one row per point) |
+| `checkpoints/` | Trained weights of every run of the eight models, one folder per model |
+| `seagan_eval/` | Python code: reading the curves, building the model inputs, the network definitions, prediction, and scores |
+| `notebooks/` | One notebook per model: load the runs, test them, and plot an example curve |
 
-## What Is Inside
+The code and data of the original submission are kept under the tag [`v1-original-submission`](https://github.com/GitHub-srivastava/SEAGAN/tree/v1-original-submission).
 
-- `Data/Train/ACi_points.xlsx`: all training curve points in one file.
-- `Data/Train/ACi_params.xlsx`: all training curve parameters in one file.
-- `Data/Test/ACi_points.xlsx`: all testing curve points in one file.
-- `Data/Test/ACi_params.xlsx`: all testing curve parameters in one file.
-- `examples/pretrained_inference.py`: use the pretrained model from
-  `pip install seagan` on one selected test curve.
-- `examples/train_and_test.py`: train a fresh SEAGAN model and evaluate it on
-  the test folder.
+## Models
 
-## Install
+| Notebook | Model | Runs | Loss | Trainable parameters | Macro F1-score on the 4,000 test curves |
+|---|---|---|---|---|---|
+| `1_SEAGAN` | SEAGAN (gated GAT-U-Net) | 30 | WCE | 114,273 | 0.889 ± 0.001 |
+| `2_GAT_gate` | GAT + gate | 30 | CE | 107,853 | 0.882 ± 0.001 |
+| `3_GAT` | GAT | 30 | WCE | 107,587 | 0.858 ± 0.001 |
+| `4_GAT_UNet` | GAT-U-Net | 30 | WCE | 113,475 | 0.875 ± 0.002 |
+| `5_GraphSAGE` | GraphSAGE | 10 | WCE | 9,027 | 0.829 ± 0.001 |
+| `6_BiGRU` | BiGRU | 30 | WF | 100,995 | 0.889 ± 0.001 |
+| `7_CNN1D` | 1-D CNN | 30 | WCE | 25,347 | 0.879 ± 0.001 |
+| `8_Transformer` | Transformer | 30 | CE | 71,427 | 0.885 ± 0.001 |
 
-```powershell
+Runs: models trained with different random initializations of the weights, on the same training data. Loss: the loss function selected on the validation set (CE: cross-entropy; WCE: class-weighted cross-entropy; WF: class-weighted focal loss). Macro F1-score: mean ± SD over the runs.
+
+The graph models (SEAGAN, GAT + gate, GAT, GAT-U-Net, GraphSAGE) link each point to its four nearest neighbors in (Ci, Anet). In the four GAT-based models, each link carries two FvCB-consistency residuals, which say how well the rate of the neighbor agrees with the rate expected if it were limited by the same process as the point itself. In SEAGAN and GAT + gate, these residuals also drive a gate that reduces the attention given to inconsistent neighbors. The sequence models (BiGRU, 1-D CNN, Transformer) receive the points sorted by Ci.
+
+These are the test curves on which the test scores of the paper were computed (Table 6 and Supplementary Table S5), so the notebooks reproduce those scores. The curves were generated with the generator settings described in the Methods of the paper (Sections 2.2.1 and 2.2.2, Table 1).
+
+## Test curves
+
+`data/test_curves.csv` has one row per point (500 curves of each length from 8 to 15 points, 46,000 points in total):
+
+| Column | Meaning |
+|---|---|
+| `curve_id` | Curve number |
+| `n_points` | Number of points of the curve (8 to 15) |
+| `point` | Index of the point within the curve (the points are stored in random order) |
+| `Ci_ppm` | Intercellular CO2 concentration (ppm) |
+| `Anet_umol_m2_s` | Net CO2 assimilation rate with measurement noise (µmol m⁻² s⁻¹) |
+| `Tleaf_C` | Leaf temperature (°C) |
+| `label` | True limitation state of the noise-free rates: `Ac`, `Aj`, or `Ap` |
+
+The curves were generated with the FvCB model and were not used for training or model selection. The measured curves of the study are available from the repositories of the source studies (Supplementary Table S2).
+
+## Running the notebooks
+
+Python 3.9 or later is needed. Clone the repository, install the packages, and start Jupyter from the repository folder:
+
+```bash
+git clone https://github.com/GitHub-srivastava/SEAGAN.git
+cd SEAGAN
 python -m pip install -r requirements.txt
+jupyter lab
 ```
 
-or directly:
+Then open any notebook in `notebooks/` and run all cells. Each notebook adds the repository folder to the Python path and imports the local `seagan_eval` code, so it has to be run from inside `notebooks/`. Each notebook runs on a CPU in a few minutes, and on a GPU if one is available.
 
-```powershell
-python -m pip install seagan
-```
-
-## The Model Idea
-
-The SEAGAN package builds one graph per A-Ci curve:
-
-| Part | Meaning |
-| --- | --- |
-| Node features | `Ci`, `Anet`, computed `Ac`, computed `Aj` |
-| Graph edges | k-nearest neighbors in `[Ci, Anet]` space |
-| Edge features | pairwise differences `[dAc, dAj]` |
-| Model | edge-aware GAT layers followed by a small classifier |
-| Task | classify each curve point into one of 3 limitation states |
-
-The default example model follows the PyPI package setup: input dimension `4`,
-hidden sizes `[64, 64]`, `5` attention heads, dropout `0.2`, edge dimension `2`,
-and `3` node classes.
-
-## Use The Pretrained Model
-
-Open [examples/pretrained_inference.py](examples/pretrained_inference.py) and
-change the settings near the top:
+On Google Colab, open a notebook from GitHub (File → Open notebook → GitHub) and run this cell before the others:
 
 ```python
-DATA_SPLIT = "Test"
-CURVE_ID_TO_CHECK = 101
-CURVE_NUMBER_TO_CHECK = 0
+!git clone https://github.com/GitHub-srivastava/SEAGAN.git
+%cd SEAGAN/notebooks
+!pip install torch_geometric
 ```
 
-Then run:
+## Labeling new curves
 
-```powershell
-python examples/pretrained_inference.py
-```
-
-You can also choose the curve from the command line:
-
-```powershell
-python examples/pretrained_inference.py --curve-id 101
-python examples/pretrained_inference.py --curve-number 5
-```
-
-`--curve-id` means the actual `curve_id` value in the Excel file. `--curve-number`
-means the zero-based position of the curve in the selected split.
-
-## Train And Test A New Model
-
-Open [examples/train_and_test.py](examples/train_and_test.py) and edit the
-human-readable settings near the top:
+Write the curves in the format of `data/test_curves.csv` (the `label` column can be any of the three states if the true states are unknown) and use the code of a notebook with that file. From a script or notebook outside the repository, add the repository folder to the Python path first:
 
 ```python
-EPOCHS = 30
-BATCH_SIZE = 128
-LEARNING_RATE = 1e-3
-HIDDEN_SIZES = [64, 64]
-ATTENTION_HEADS = 5
-CHECKPOINT_TO_SAVE = Path("outputs") / "seagan_example_checkpoint.pt"
+import sys
+sys.path.insert(0, "path/to/SEAGAN")            # folder of this repository
+
+import seagan_eval as S
+curves = S.load_curves("my_curves.csv")
+model, ck = S.load_run("path/to/SEAGAN/checkpoints/SEAGAN/run00.pt")
+proba = S.predict_run(model, ck, curves)        # class probabilities of every point
+states = [p.argmax(1) for p in proba]           # 0 = Ac, 1 = Aj, 2 = Ap
 ```
 
-For a quick check:
-
-```powershell
-python examples/train_and_test.py --epochs 1
-```
-
-For a real notebook-like run:
-
-```powershell
-python examples/train_and_test.py --epochs 800
-```
-
-The script trains on `Data/Train`, uses part of those graphs for validation, and
-then evaluates once on `Data/Test`. The saved checkpoint includes the model
-weights, class map, standardization statistics, training settings, and final
-metrics.
-
-Class weights are still used in the focal loss during training, matching the
-notebook idea of reducing bias from imbalanced node counts. The reported
-evaluation metrics are different on purpose: the script scores class 1, class 2,
-and class 3 separately, then averages the three values without applying class
-weights. This keeps the largest class from dominating F1, recall, precision, and
-the other reported results.
-
-## Data Format
-
-The point files should contain one row per point in a curve:
-
-| Column | Meaning |
-| --- | --- |
-| `curve_id` | curve identifier |
-| `point_id` | point number inside that curve |
-| `Ci` | intercellular CO2 concentration |
-| `Anet` | net assimilation |
-| `ID` | true node class label, usually `1`, `2`, or `3` |
-
-The parameter files should contain one row per curve:
-
-| Column | Meaning |
-| --- | --- |
-| `curve_id` | curve identifier |
-| `Tleaf` | leaf temperature in Celsius |
-
-SEAGAN only needs `curve_id` and `Tleaf` for graph construction.
+The models were trained on synthetic curves at 25–35 °C and saturating light with Ci up to 1500 ppm, and the residuals use the kinetic constants of the generator at the leaf temperature of each curve.
 
 ## Citation
 
-This code is released under an MIT-style license, but please cite the SEAGAN
-work if you use it in a paper, thesis, package, report, or public project.
+If you use SEAGAN or this repository in a paper, thesis, report, or software, please cite:
 
 ```bibtex
 @misc{srivastava2026seagan,
-  title = {SEAGAN: domain-Specific and Edge-Aware Graph Attention Network for Dynamic Plant Processes},
+  title = {SEAGAN: Domain-Specific and Edge-Aware Graph Attention Network for Identifying Biochemical Limitation States in Photosynthetic A--Ci Curves},
   author = {Srivastava, Antriksh and Kar, Soumyashree},
   year = {2026},
   eprint = {2606.19623},
@@ -183,10 +120,8 @@ work if you use it in a paper, thesis, package, report, or public project.
 }
 ```
 
-See [CITATION.cff](CITATION.cff) for citation metadata.
+See [CITATION.cff](CITATION.cff) for the citation metadata.
 
 ## License
 
-See [LICENSE](LICENSE). In short: you can use, modify, and share this code under
-the MIT License. Citation is not a replacement for the license, but it is the
-expected scholarly practice when this work helps your research or software.
+See [LICENSE](LICENSE). The code is released under the MIT License: you can use, modify, and share it. Citation does not replace the license, but it is the expected practice when this work helps your research or software.

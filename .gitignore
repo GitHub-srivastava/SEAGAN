@@ -1,0 +1,10 @@
+# Local working files (not part of the repository)
+SEAGAN_GitHub_update_handoff.md
+SEAGAN_release/
+
+# Clutter from local runs
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+outputs/
+.venv/
