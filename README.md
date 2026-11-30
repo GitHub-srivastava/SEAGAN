@@ -1,24 +1,63 @@
 # SEAGAN: Domain-Specific and Edge-Aware Graph Attention Network for Identifying Biochemical Limitation States in Photosynthetic A–Ci Curves
 
-This repository contains the trained learned models compared in the SEAGAN study, the 4,000 synthetic test curves of the study, and one notebook per model that loads its trained runs and tests them on these curves. Each model labels every point of a C3 A–Ci curve with its limitation state: Rubisco (Ac), RuBP regeneration (Aj), or triose phosphate utilization (Ap).
+SEAGAN labels every point of a C3 A–Ci curve with the process that limits it: Rubisco activity (Ac), RuBP regeneration (Aj), or triose phosphate utilization (Ap). It treats each curve as a graph of its points, with only `Ci` and `Anet` on the nodes and FvCB-consistency residuals on the edges, and a learned gate scales every message by these residuals.
 
-All code runs from this folder. Nothing has to be installed apart from the Python packages in `requirements.txt`.
+This repository contains the trained weights of the eight learned models of the final evaluation, one notebook per model to load and test them, and the 4,000 synthetic test curves of the study. The notebooks reproduce the test scores of the paper (Table 6 and Supplementary Table S5). All code runs from this folder, and nothing has to be installed apart from the Python packages in `requirements.txt`.
 
-## Problem description
+![Workflow of the study](figures/workflow.png)
 
-An A–Ci curve measures how the net CO2 assimilation rate, `Anet`, changes with the intercellular CO2 concentration, `Ci`. In C3 photosynthesis, different parts of the curve are limited by different biochemical processes:
+*Workflow of the study: synthetic and measured curves, the graph of every curve, the choice of the graph network on the validation set (stage 1), and the comparison of SEAGAN with sequence, feature-based, and rule- and fit-based methods (stage 2).*
 
-<img src="ACi_C3.png" alt="C3 A-Ci limitation regions" width="520">
+## The task
 
-- At low `Ci`, photosynthesis is usually limited by **Rubisco** (Ac).
-- In the middle region, it is often limited by **RuBP regeneration** (Aj).
-- At high `Ci`, it can become limited by **triose phosphate utilization** (Ap), and the curve flattens.
+The A–Ci curve relates the net CO2 assimilation rate (`Anet`) to the intercellular CO2 concentration (`Ci`) and is used to estimate the parameters of the Farquhar–von Caemmerer–Berry (FvCB) model. `Anet` is the minimum of three rates, so each point of the curve is limited by one process:
 
-The black dots are measured points. The colored curves are the rates `Ac`, `Aj` and `Ap` of the FvCB model, and the red dashed lines mark where the limiting process changes.
+<p align="center"><img src="figures/ACi_C3.png" alt="Schematic C3 A-Ci curve with the three limitation regimes" width="480"></p>
 
-Measured points do not come with labels. Near the transitions, small measurement noise can make the limiting process hard to identify by eye or with simple rules. SEAGAN predicts the limitation state of every point. It treats each curve as a graph: each point is a node with `Ci` and `Anet` as features, each point is linked to its nearest neighbors, and each link carries two FvCB-consistency residuals that say how well the two points agree with being limited by the same process.
+*Schematic C3 A–Ci curve. Black circles: measured `Anet`. Solid lines: where each process limits `Anet`; dashed lines: the candidate rates; dotted lines: the transitions.*
 
-![Architectures of the four GAT-based models: (a) GAT, (b) GAT-U-Net, (c) GAT + gate, (d) SEAGAN](SEAGAN_architecture.png)
+The estimation of the FvCB parameters requires knowing which process limits each point, and this is difficult near the transitions, where measurement noise can make the regime ambiguous. SEAGAN identifies the limitation state of each point before, and separately from, the fitting of the parameters.
+
+## From a curve to a graph
+
+Each point of a curve is a node with the observed input `(Ci, Anet)`. Each node is linked in both directions to its four nearest neighbors in `(Ci, Anet)`. Every directed edge `u → v` carries two FvCB-consistency residuals: if `v` were Rubisco-limited (or RuBP-limited), its capacity would predict an assimilation rate at `u`, and the residual is the difference between this prediction and the measured `Anet(u)`:
+
+$$r_{c,uv} = \frac{A_\text{net}(u) - A_\text{net}(v)\,\phi_c(u)/\phi_c(v)}{\max\{\Delta A, 1\}}, \qquad r_{j,uv} = \frac{A_\text{net}(u) - A_\text{net}(v)\,\phi_j(u)/\phi_j(v)}{\max\{\Delta A, 1\}}$$
+
+where $\phi_c$ and $\phi_j$ are the FvCB response factors of the Rubisco- and RuBP-limited rates at the `Ci` of each point, and $\Delta A$ is the range of `Anet` within the curve. A residual close to zero means that the two points are consistent with the same limitation. The residuals need only `Ci`, `Anet`, the leaf temperature, and the kinetic constants, not the photosynthetic parameters of the curve.
+
+![Graph construction and FvCB-consistency residuals](figures/graph_residuals.png)
+
+*(a) kNN graph (k = 4), used by all models in this repository. (b) Auxiliary-signal-guided graph, compared in the ablation study of the paper. (c) An example curve with the edges arriving at one receiver `v`, each labeled with `r_c` (top) and `r_j` (bottom). (d) The edge `u → v` and its two residuals.*
+
+## Model architecture
+
+SEAGAN is a Graph U-Net built from edge-aware graph attention layers. In every one of its six attention layers, a consistency gate (a small network of the two residuals of the edge) multiplies the attention coefficient, so that a neighbor that is inconsistent with the receiver passes less information to it.
+
+![Architectures of the four GAT-based models](figures/architecture.png)
+
+*(a) GAT: two edge-aware attention layers and a linear classifier. (b) GAT-U-Net: six attention layers with two top-k pooling and unpooling steps and additive skip connections. (c) GAT + gate: the GAT of (a) with the consistency gate. (d) SEAGAN: the GAT-U-Net of (b) with the gate in all six attention layers.*
+
+## Models and results
+
+| Notebook | Model | Runs | Loss | Trainable parameters | Macro F1, 4,000 synthetic test curves | Macro F1, 297 measured curves |
+|---|---|---|---|---|---|---|
+| `1_SEAGAN` | SEAGAN (gated GAT-U-Net) | 30 | WCE | 114,273 | **0.889 ± 0.001** | **0.818 ± 0.008** |
+| `2_GAT_gate` | GAT + gate | 30 | CE | 107,853 | 0.882 ± 0.001 | 0.805 ± 0.008 |
+| `3_GAT` | GAT | 30 | WCE | 107,587 | 0.858 ± 0.001 | 0.733 ± 0.007 |
+| `4_GAT_UNet` | GAT-U-Net | 30 | WCE | 113,475 | 0.875 ± 0.002 | 0.771 ± 0.010 |
+| `5_GraphSAGE` | GraphSAGE | 10 | WCE | 9,027 | 0.829 ± 0.001 | 0.725 ± 0.004 |
+| `6_BiGRU` | BiGRU | 30 | WF | 100,995 | 0.889 ± 0.001 | 0.748 ± 0.009 |
+| `7_CNN1D` | 1-D CNN | 30 | WCE | 25,347 | 0.879 ± 0.001 | 0.728 ± 0.010 |
+| `8_Transformer` | Transformer | 30 | CE | 71,427 | 0.885 ± 0.001 | 0.735 ± 0.015 |
+
+Runs: models trained with different random initializations of the weights, on the same training data. Loss: the loss function selected on the validation set (CE: cross-entropy; WCE: class-weighted cross-entropy; WF: class-weighted focal loss). Macro F1-score: mean ± SD over the runs. The sequence models (BiGRU, 1-D CNN, Transformer) receive the points sorted by `Ci`; the predictions of the graph models do not depend on the order of the points.
+
+The measured curves (297 curves of 23 species, with limitation states from published FvCB fits) were used once, without retraining, after the design had been fixed. They are not part of this repository and are available from the repositories of the source studies (Supplementary Table S2). On these curves, the fitting tool plantecophys reached 0.850, PhoTorch 0.741, and the threshold rule of Sharkey et al. 0.494.
+
+![SEAGAN and the established methods on synthetic and measured curves](figures/model_comparison.png)
+
+*Synthetic test macro F1-score against the agreement with the reference labels of the 297 measured curves. (a) All methods (diamonds: rule- and fit-based methods). (b) Every run of the five learned models of the main comparison.*
 
 ## Contents
 
@@ -28,27 +67,7 @@ Measured points do not come with labels. Near the transitions, small measurement
 | `checkpoints/` | Trained weights of every run of the eight models, one folder per model |
 | `seagan_eval/` | Python code: reading the curves, building the model inputs, the network definitions, prediction, and scores |
 | `notebooks/` | One notebook per model: load the runs, test them, and plot an example curve |
-
-The code and data of the original submission are kept under the tag [`v1-original-submission`](https://github.com/GitHub-srivastava/SEAGAN/tree/v1-original-submission).
-
-## Models
-
-| Notebook | Model | Runs | Loss | Trainable parameters | Macro F1-score on the 4,000 test curves |
-|---|---|---|---|---|---|
-| `1_SEAGAN` | SEAGAN (gated GAT-U-Net) | 30 | WCE | 114,273 | 0.889 ± 0.001 |
-| `2_GAT_gate` | GAT + gate | 30 | CE | 107,853 | 0.882 ± 0.001 |
-| `3_GAT` | GAT | 30 | WCE | 107,587 | 0.858 ± 0.001 |
-| `4_GAT_UNet` | GAT-U-Net | 30 | WCE | 113,475 | 0.875 ± 0.002 |
-| `5_GraphSAGE` | GraphSAGE | 10 | WCE | 9,027 | 0.829 ± 0.001 |
-| `6_BiGRU` | BiGRU | 30 | WF | 100,995 | 0.889 ± 0.001 |
-| `7_CNN1D` | 1-D CNN | 30 | WCE | 25,347 | 0.879 ± 0.001 |
-| `8_Transformer` | Transformer | 30 | CE | 71,427 | 0.885 ± 0.001 |
-
-Runs: models trained with different random initializations of the weights, on the same training data. Loss: the loss function selected on the validation set (CE: cross-entropy; WCE: class-weighted cross-entropy; WF: class-weighted focal loss). Macro F1-score: mean ± SD over the runs.
-
-The graph models (SEAGAN, GAT + gate, GAT, GAT-U-Net, GraphSAGE) link each point to its four nearest neighbors in (Ci, Anet). In the four GAT-based models, each link carries two FvCB-consistency residuals, which say how well the rate of the neighbor agrees with the rate expected if it were limited by the same process as the point itself. In SEAGAN and GAT + gate, these residuals also drive a gate that reduces the attention given to inconsistent neighbors. The sequence models (BiGRU, 1-D CNN, Transformer) receive the points sorted by Ci.
-
-These are the test curves on which the test scores of the paper were computed (Table 6 and Supplementary Table S5), so the notebooks reproduce those scores. The curves were generated with the generator settings described in the Methods of the paper (Sections 2.2.1 and 2.2.2, Table 1).
+| `figures/` | Figures of this README, from the paper |
 
 ## Test curves
 
@@ -64,7 +83,7 @@ These are the test curves on which the test scores of the paper were computed (T
 | `Tleaf_C` | Leaf temperature (°C) |
 | `label` | True limitation state of the noise-free rates: `Ac`, `Aj`, or `Ap` |
 
-The curves were generated with the FvCB model and were not used for training or model selection. The measured curves of the study are available from the repositories of the source studies (Supplementary Table S2).
+The curves were generated with the FvCB model, with the generator settings of the paper (Sections 2.2.1 and 2.2.2, Table 1), and were not used for training or model selection.
 
 ## Running the notebooks
 
@@ -102,7 +121,7 @@ proba = S.predict_run(model, ck, curves)        # class probabilities of every p
 states = [p.argmax(1) for p in proba]           # 0 = Ac, 1 = Aj, 2 = Ap
 ```
 
-The models were trained on synthetic curves at 25–35 °C and saturating light with Ci up to 1500 ppm, and the residuals use the kinetic constants of the generator at the leaf temperature of each curve.
+The models were trained on synthetic curves at 25–35 °C and saturating light with `Ci` up to 1500 ppm, and the residuals use the kinetic constants of the generator at the leaf temperature of each curve.
 
 ## Citation
 
