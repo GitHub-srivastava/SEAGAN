@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import fvcb_generator as G  # noqa: E402
+import SEAGAN_release.data.fvcb_generator as G  # noqa: E402
 
 LENGTHS = list(range(8, 16))
 SPLITS = ("Train", "Val", "Test")
