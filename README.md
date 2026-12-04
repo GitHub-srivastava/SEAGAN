@@ -14,6 +14,7 @@ All code runs from this folder. Nothing has to be installed apart from the Pytho
 | `checkpoints/` | Trained weights of every run of the eight models, one folder per model |
 | `seagan_eval/` | Python code: reading the curves, building the model inputs, the network definitions, prediction, and scores |
 | `data/` | `test_curves.csv`: the 4,000 synthetic test curves of the study (one row per point) |
+| `generator/` | The generator of the synthetic curves, and a script that writes the dataset of the study |
 | `figures/` | Figures of this README |
 
 ## Models
@@ -24,7 +25,7 @@ All code runs from this folder. Nothing has to be installed apart from the Pytho
 | `2_GAT_gate` | GAT + gate | `"GAT + gate"` | `GAT_gate` | graph with residuals | 30 |
 | `3_GAT` | GAT | `"GAT"` | `GAT` | graph with residuals | 30 |
 | `4_GAT_UNet` | GAT-U-Net | `"GAT-U-Net"` | `GAT_UNet` | graph with residuals | 30 |
-| `5_GraphSAGE` | GraphSAGE | `"GraphSAGE"` | `GraphSAGE` | graph without edge input | 10 |
+| `5_GraphSAGE` | GraphSAGE | `"GraphSAGE"` | `GraphSAGE` | graph without edge input | 30 |
 | `6_BiGRU` | BiGRU | `"BiGRU"` | `BiGRU` | points sorted by `Ci` | 30 |
 | `7_CNN1D` | 1-D CNN | `"1-D CNN"` | `CNN1D` | points sorted by `Ci` | 30 |
 | `8_Transformer` | Transformer | `"Transformer"` | `Transformer` | points sorted by `Ci` | 30 |
@@ -77,6 +78,18 @@ On Google Colab, open a notebook from GitHub (File → Open notebook → GitHub)
 %cd SEAGAN/notebooks
 !pip install torch_geometric
 ```
+
+## Generating the synthetic curves
+
+`generator/fvcb_generator.py` computes each curve from the FvCB model on a dense `Ci` grid (20–1500 ppm), labels every grid point with the process of lowest rate, selects 8 to 15 points, and adds Gaussian noise (SD: 4% of the curve-mean noise-free `Anet`) to `Anet`. Parameter sets are drawn from a scrambled Sobol sequence within the ranges of Table 1 of the paper and kept only if the dense curve contains all three states. The points are selected either one per `Ci` bin (the selected points must contain `Ac` and `Aj`) or at random (all three states required), each for about half of the curves.
+
+`generator/make_dataset.py` writes the 20,000 curves of the study (2,500 of each length, split 60/20/20 into training, validation, and test curves), and with `--protocol` also the 1,000 protocol curves, whose points are sampled at the set points 400, 300, 200, 100, 50, 400, 600, 800, 1000, 1200, and 1500 ppm and stored in measurement order:
+
+```bash
+python generator/make_dataset.py --out generated --protocol
+```
+
+It takes about 20 s. With the default seed, `generated/test_curves.csv` contains the same curves as `data/test_curves.csv`. The files have the format described below, with the noise-free rate as an extra column, and `*_parameters.csv` gives the parameters of each curve. Use `--seed` for a new dataset and `--n-total` for another size.
 
 ## Labeling your own curves
 
