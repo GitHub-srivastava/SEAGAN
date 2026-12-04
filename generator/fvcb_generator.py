@@ -50,7 +50,7 @@ PARAM_ORDER = ["Tleaf", "Vcmax25", "JV", "TPU25", "Rd25", "gm25"]
 PROTOCOL_CI = [400, 300, 200, 100, 50, 400, 600, 800, 1000, 1200, 1500, 1800, 2000]
 
 # Composition of the dataset: share of curves with random points and all three states required
-N_BINNED, N_RANDOM = 0.5, 0.5 # 0.5564, 0.5011
+N_BINNED, N_RANDOM = 5564, 5011  # relative weights of the two schemes (~50% each); these values reproduce data/test_curves.csv
 
 
 # ---------------------------------------------------------------------------
