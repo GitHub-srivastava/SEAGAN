@@ -46,7 +46,7 @@ The inputs are built by `seagan_eval` from `Ci`, `Anet`, and the leaf temperatur
 Python 3.9 or later is needed. Clone the repository and install the packages:
 
 ```bash
-git clone https://github.com/GitHub-srivastava/SEAGAN.git
+# download the repository (or its zip file) and change into its folder
 cd SEAGAN
 python -m pip install -r requirements.txt
 ```
@@ -74,7 +74,7 @@ To use another curve file, change the path in step 1. Each notebook takes a few 
 On Google Colab, open a notebook from GitHub (File → Open notebook → GitHub) and run this cell before the others:
 
 ```python
-!git clone https://github.com/GitHub-srivastava/SEAGAN.git
+# upload the repository folder to Colab first
 %cd SEAGAN/notebooks
 !pip install torch_geometric
 ```
@@ -125,21 +125,7 @@ The models were trained on synthetic C3 curves of 8 to 15 points at 25–35 °C 
 
 ## Citation
 
-If you use SEAGAN or this repository in a paper, thesis, report, or software, please cite:
-
-```bibtex
-@misc{srivastava2026seagan,
-  title = {SEAGAN: Domain-Specific and Edge-Aware Graph Attention Network for Identifying Biochemical Limitation States in Photosynthetic A--Ci Curves},
-  author = {Srivastava, Antriksh and Kar, Soumyashree},
-  year = {2026},
-  eprint = {2606.19623},
-  archivePrefix = {arXiv},
-  primaryClass = {cs.LG},
-  url = {https://arxiv.org/abs/2606.19623}
-}
-```
-
-See [CITATION.cff](CITATION.cff) for the citation metadata.
+The citation will be added after the review.
 
 ## License
 
